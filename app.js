@@ -10,6 +10,7 @@
   var isAndroid = /Android/.test(ua);
   var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   var reg = null, vapid = null, installEvt = null, vapidFailed = false;
+  var installed = false;   // 안드로이드 : 이 기기에 앱으로 설치되어 있는지 (크롬 탭에서 열었어도 알 수 있다)
 
   function say(text, pushBtn) {
     $('msg').textContent = text;
@@ -107,11 +108,23 @@
     }
     reg.pushManager.getSubscription().then(function (sub) {
       if (sub && Notification.permission === 'granted') {
-        say('🔔 이 기기는 알림을 받습니다.', '다시 등록');
+        say('🔔 이 기기는 알림을 받습니다.' + logoHint(), '다시 등록');
       } else {
         say(installEvt && !standalone ? '홈 화면에 설치하면 앱처럼 쓸 수 있습니다. 새 소식은 휴대폰 알림으로 받으세요.' : '새 소식을 휴대폰 알림으로 받으려면 →', '🔔 알림 받기');
       }
     });
+  }
+
+  // 안드로이드 알림 로고 : 크롬 탭으로만 쓰면 알림 위에 '크롬'이 나온다. [앱 설치]로 설치하면 '학급 시험' 이름과 로고로 온다.
+  // (아이폰 · 아이패드는 홈 화면 앱에서만 알림을 받으므로 늘 학급 앱 아이콘으로 온다)
+  function logoHint() {
+    if (!isAndroid || standalone) return '';
+    if (installed) return ' 이 기기에 앱이 설치되어 있어 알림은 학급 앱 이름과 로고로 옵니다. 다음부터는 홈 화면의 "학급 시험"으로 여세요.';
+    if (installEvt) return ' 알림에 크롬 대신 학급 앱 로고가 나오게 하려면 [앱 설치]를 누르세요.';
+    return ' 알림에 크롬 대신 학급 앱 로고가 나오게 하려면 크롬 메뉴(⋮) → [앱 설치] (또는 [홈 화면에 추가] → [설치])를 누르세요.';
+  }
+  if (isAndroid && !standalone && navigator.getInstalledRelatedApps) {
+    navigator.getInstalledRelatedApps().then(function (list) { installed = list.length > 0; refresh(); }).catch(function () { /* 모르면 안내만 */ });
   }
 
   // [알림 받기] : 아이폰은 누른 바로 그 순간에만 허락을 물을 수 있어서, 다른 일보다 subscribe 를 먼저 부른다
@@ -133,7 +146,7 @@
   };
 
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; refresh(); });
-  window.addEventListener('appinstalled', function () { installEvt = null; refresh(); });
+  window.addEventListener('appinstalled', function () { installEvt = null; installed = true; refresh(); });
   $('install').onclick = function () {
     if (!installEvt) return;
     installEvt.prompt();

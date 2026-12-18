@@ -22,6 +22,16 @@ test('manifest : 설치에 필요한 칸과 아이콘', () => {
   assert.ok(m.icons.some((i) => i.purpose === 'maskable'));
 });
 
+test('manifest : 안드로이드에서 설치 여부를 알 수 있게 (알림 로고 안내)', () => {
+  const m = JSON.parse(read('manifest.webmanifest'));
+  const web = (m.related_applications || []).find((a) => a.platform === 'webapp');
+  assert.ok(web, 'related_applications 에 webapp');
+  assert.equal(web.url, 'https://ark001-lgtm.github.io/hr-test/manifest.webmanifest');
+  const sw = String(read('sw.js'));
+  assert.match(sw, /badge: 'icons\/badge-72.png'/, '알림 작은 아이콘(흰 그림)');
+  assert.match(sw, /icon: 'icons\/icon-192.png'/, '알림 큰 아이콘');
+});
+
 test('index.html : 아이폰 아이콘 · manifest · 스크립트', () => {
   const html = read('index.html').toString();
   assert.match(html, /rel="manifest" href="manifest.webmanifest"/);
