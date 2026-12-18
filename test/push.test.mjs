@@ -136,7 +136,7 @@ test('알림 받기 등록 : 맞는 것만, 같은 기기는 한 줄', () => {
   for (let i = 0; i < 40; i++) post({ action: 'subscribe', sub: fakeSubscription(), label: 'x' + i });
   assert.equal(JSON.parse(g.props.get('devices')).length, 30);
   const st = JSON.parse(JSON.stringify(g.ctx.status()));
-  assert.equal(st.devices[1].kind, '아이폰 · 맥');
+  assert.equal(st.devices[1].kind, '애플 알림 (아이폰 · 아이패드 · 맥)');
   assert.ok(!('endpoint' in st.devices[0]), '화면에는 푸시 주소를 보내지 않는다');
 });
 

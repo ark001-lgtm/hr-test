@@ -114,8 +114,8 @@ function status() {
 }
 
 function kindOf_(endpoint) {
-  if (/web\.push\.apple\.com/.test(endpoint)) return '아이폰 · 맥';
-  if (/fcm\.googleapis\.com/.test(endpoint)) return '안드로이드 · 크롬';
+  if (/web\.push\.apple\.com/.test(endpoint)) return '애플 알림 (아이폰 · 아이패드 · 맥)';
+  if (/fcm\.googleapis\.com/.test(endpoint)) return '구글 알림 (안드로이드 · 크롬)';
   if (/mozilla/.test(endpoint)) return '파이어폭스';
   if (/notify\.windows/.test(endpoint)) return '윈도우 엣지';
   return '기타';

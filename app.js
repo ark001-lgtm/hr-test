@@ -27,7 +27,7 @@
   }
 
   function label() {
-    var kind = isIOS ? (/iPad/.test(ua) || !/iPhone/.test(ua) ? 'iPad' : 'iPhone') : isAndroid ? 'Android' : /Windows/.test(ua) ? 'PC (Windows)' : /Mac/.test(ua) ? 'Mac' : '기기';
+    var kind = isIOS ? (/iPad/.test(ua) || !/iPhone/.test(ua) ? 'iPad' : 'iPhone') : isAndroid ? (/Mobile/.test(ua) ? 'Android 폰' : 'Android 태블릿') : /Windows/.test(ua) ? 'PC (Windows)' : /Mac/.test(ua) ? 'Mac' : '기기';
     return kind + (standalone ? ' · 홈 화면 앱' : ' · 브라우저');
   }
 
@@ -76,7 +76,7 @@
 
   function refresh() {
     if (isIOS && !standalone) {
-      return say('아이폰 · 아이패드 : 사파리 아래쪽 [공유] → [홈 화면에 추가] → 홈 화면의 "학급 시험" 아이콘으로 다시 여세요. 알림은 거기서 켤 수 있습니다.');
+      return say('아이폰 · 아이패드 : 사파리의 [공유](네모에 위 화살표) → [홈 화면에 추가] → 홈 화면의 "학급 시험" 아이콘으로 다시 여세요. 알림은 거기서 켤 수 있습니다.');
     }
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
       return say(isIOS ? '알림을 받으려면 iOS 16.4 이상이 필요합니다 (설정 → 일반 → 소프트웨어 업데이트).' : '이 브라우저는 알림을 받을 수 없습니다. 크롬으로 열어 주세요.');
