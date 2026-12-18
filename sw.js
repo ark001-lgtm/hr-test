@@ -1,7 +1,8 @@
 // 서비스 워커 : 알림을 받아 띄우고, 껍데기 파일을 기억해 둔다 (인터넷이 잠깐 끊겨도 껍데기는 뜨게).
 importScripts('config.js');
 
-var CACHE = 'hr-test-v6';
+var CACHE = 'hr-test-v7';
+var LOG = 'hr-test-log';   // 이 기기가 알림을 받았는지 남기는 기록 (화면 ①에 보인다)
 var FILES = ['./', 'index.html', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/badge-72.png'];
 
 self.addEventListener('install', function (e) {
@@ -11,7 +12,7 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== LOG; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 
@@ -28,21 +29,33 @@ self.addEventListener('fetch', function (e) {
   }).catch(function () { return caches.match(e.request, { ignoreSearch: true }); }));
 });
 
+/** 기록 남기기 (최근 10개). 알림이 안 보일 때 '폰까지 왔는데 화면에 안 뜬 것'인지 '아예 안 온 것'인지 가린다 */
+function logEvent(text) {
+  return caches.open(LOG).then(function (c) {
+    return c.match('log').then(function (r) { return r ? r.json() : []; }).catch(function () { return []; }).then(function (list) {
+      list.unshift({ at: Date.now(), text: String(text).slice(0, 120) });
+      return c.put('log', new Response(JSON.stringify(list.slice(0, 10)), { headers: { 'Content-Type': 'application/json' } }));
+    });
+  }).catch(function () { /* 기록은 못 해도 알림은 띄운다 */ });
+}
+
 // 알림 : 푸시에는 글이 없으므로 구글 서버에서 최근 알림 글을 가져와 띄운다
 self.addEventListener('push', function (e) {
-  e.waitUntil(fetch(self.HR_EXEC + '?api=latest&t=' + Date.now(), { cache: 'no-store' })
-    .then(function (r) { return r.json(); })
-    .catch(function () { return {}; })
-    .then(function (m) {
-      return self.registration.showNotification(m.title || '학급 앱', {
-        body: m.body || '새 소식이 있습니다.',
-        icon: 'icons/icon-192.png',
-        badge: 'icons/badge-72.png',
-        tag: 'hr-test',
-        renotify: true,
-        data: { url: './' },
-      });
-    }));
+  e.waitUntil(logEvent('알림이 이 기기에 도착함').then(function () {
+    return fetch(self.HR_EXEC + '?api=latest&t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return {}; });
+  }).then(function (m) {
+    var body = m.body || '새 소식이 있습니다.';
+    return self.registration.showNotification(m.title || '학급 앱', {
+      body: body,
+      icon: 'icons/icon-192.png',
+      badge: 'icons/badge-72.png',
+      tag: 'hr-test',
+      renotify: true,
+      data: { url: './' },
+    }).then(function () { return logEvent('화면에 띄움 : ' + body); }, function (err) { return logEvent('띄우지 못함 : ' + (err && err.message)); });
+  }));
 });
 
 self.addEventListener('notificationclick', function (e) {

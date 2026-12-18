@@ -54,6 +54,24 @@
     }).catch(function () { $('devices').innerHTML = '<li class="bad">불러오지 못했습니다.</li>'; });
   }
 
+  // ① 아래 : 이 기기가 받은 알림 기록 (서비스 워커가 남긴 것)
+  function loadLog() {
+    if (!('caches' in window)) return;
+    caches.open('hr-test-log').then(function (c) { return c.match('log'); }).then(function (r) { return r ? r.json() : []; }).then(function (list) {
+      $('log').innerHTML = list.length
+        ? list.map(function (x) { return '<li>' + when(x.at) + ' ' + esc(x.text) + '</li>'; }).join('')
+        : '<li class="sub">아직 받은 알림이 없습니다.</li>';
+    }).catch(function () { /* 기록을 못 읽으면 넘어간다 */ });
+  }
+
+  // [이 기기에 바로 띄워 보기] : 알림 서비스를 거치지 않고 이 기기에서 직접 띄운다 (기기 알림 설정 확인용)
+  $('local').onclick = function () {
+    if (!reg || Notification.permission !== 'granted') return say('먼저 [🔔 알림 받기]를 눌러 허용해 주세요.', '🔔 알림 받기');
+    reg.showNotification('학급 앱 (시험)', { body: '이 기기에서 바로 띄운 알림입니다.', icon: 'icons/icon-192.png', badge: 'icons/badge-72.png', tag: 'hr-test-local' })
+      .then(function () { $('localmsg').textContent = '띄웠습니다. 화면 구석이나 알림 센터에 보이나요? 안 보이면 기기의 알림 설정 문제입니다.'; },
+        function (e) { $('localmsg').textContent = '띄우지 못했습니다 : ' + e.message; });
+  };
+
   // ② 알림 보내기
   function send(wait) {
     $('now').disabled = $('later').disabled = true;
@@ -65,6 +83,7 @@
           (x.ok ? '보냈습니다' : '실패 ' + x.code + (x.text ? ' — ' + esc(x.text) : '')) + '</div>';
       }).join('');
       loadDevices();
+      setTimeout(loadLog, 4000); setTimeout(loadLog, 12000);
     }).catch(function () {
       $('result').innerHTML = '<span class="bad">구글 서버에 닿지 못했습니다.</span>';
     }).then(function () { $('now').disabled = $('later').disabled = false; });
@@ -123,7 +142,9 @@
 
   refresh();
   loadDevices();
-  setInterval(function () { if (!document.hidden) loadDevices(); }, 15000);
+  loadLog();
+  setInterval(function () { if (!document.hidden) { loadDevices(); loadLog(); } }, 15000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) loadLog(); });
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function (r) { reg = r; refresh(); })
       .catch(function (e) { say('준비하지 못했습니다 : ' + e.message); });
