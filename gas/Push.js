@@ -10,6 +10,8 @@
 // 값을 여기서 넣지 않는다 : Apps Script 가 파일을 어떤 순서로 읽어도 Code.js 가 넣은 값이 지워지지 않게.
 var PUSH_CRYPTO;
 
+// Apps Script 는 0n 같은 BigInt 글자를 올릴 때 막으므로(문법 오류) BigInt(0) 처럼 만들어 쓴다
+var B0 = BigInt(0), B1 = BigInt(1), B2 = BigInt(2), B3 = BigInt(3);
 var EC_P = BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff');
 var EC_N = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
 var EC_G = [
@@ -17,12 +19,12 @@ var EC_G = [
   BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5'),
 ];
 
-function ecMod_(a, m) { var r = a % m; return r < 0n ? r + m : r; }
+function ecMod_(a, m) { var r = a % m; return r < B0 ? r + m : r; }
 
 /** a 의 역수 (mod m), 확장 유클리드 */
 function ecInv_(a, m) {
-  var lm = 1n, hm = 0n, low = ecMod_(a, m), high = m;
-  while (low > 1n) {
+  var lm = B1, hm = B0, low = ecMod_(a, m), high = m;
+  while (low > B1) {
     var q = high / low;
     var nm = hm - lm * q, nw = high - low * q;
     hm = lm; high = low; lm = nm; low = nw;
@@ -36,8 +38,8 @@ function ecAdd_(p, q) {
   if (!q) return p;
   var l;
   if (p[0] === q[0]) {
-    if (ecMod_(p[1] + q[1], EC_P) === 0n) return null;
-    l = ecMod_((3n * p[0] * p[0] - 3n) * ecInv_(2n * p[1], EC_P), EC_P);
+    if (ecMod_(p[1] + q[1], EC_P) === B0) return null;
+    l = ecMod_((B3 * p[0] * p[0] - B3) * ecInv_(B2 * p[1], EC_P), EC_P);
   } else {
     l = ecMod_((q[1] - p[1]) * ecInv_(q[0] - p[0], EC_P), EC_P);
   }
@@ -49,10 +51,10 @@ function ecAdd_(p, q) {
 /** k · 점 */
 function ecMul_(k, pt) {
   var r = null, a = pt;
-  while (k > 0n) {
-    if (k & 1n) r = ecAdd_(r, a);
+  while (k > B0) {
+    if (k & B1) r = ecAdd_(r, a);
     a = ecAdd_(a, a);
-    k >>= 1n;
+    k >>= B1;
   }
   return r;
 }
@@ -128,12 +130,12 @@ function ecdsaSign_(d, msg) {
   for (var tries = 0; tries < 100; tries++) {
     V = C.hmac(K, V);
     var k = ecBytesToBig_(V);
-    if (k >= 1n && k < EC_N) {
+    if (k >= B1 && k < EC_N) {
       var R = ecMul_(k, EC_G);
       var r = ecMod_(R[0], EC_N);
-      if (r !== 0n) {
+      if (r !== B0) {
         var s = ecMod_(ecInv_(k, EC_N) * (e + r * d), EC_N);
-        if (s !== 0n) return ecBigTo32_(r).concat(ecBigTo32_(s));
+        if (s !== B0) return ecBigTo32_(r).concat(ecBigTo32_(s));
       }
     }
     K = C.hmac(K, V.concat([0])); V = C.hmac(K, V);
@@ -143,7 +145,7 @@ function ecdsaSign_(d, msg) {
 
 /** 새 VAPID 열쇠 한 쌍. seed 는 예측할 수 없는 바이트 (Apps Script 는 UUID 여러 개) */
 function pushNewKeys_(seed) {
-  var d = ecMod_(ecBytesToBig_(PUSH_CRYPTO.sha256(seed)), EC_N - 1n) + 1n;
+  var d = ecMod_(ecBytesToBig_(PUSH_CRYPTO.sha256(seed)), EC_N - B1) + B1;
   var Q = ecMul_(d, EC_G);
   return { d: d.toString(16), pub: ecB64u_([4].concat(ecBigTo32_(Q[0]), ecBigTo32_(Q[1]))) };
 }

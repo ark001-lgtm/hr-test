@@ -184,3 +184,11 @@ test('doGet : 열쇠는 한 번 만들어 그대로, 화면은 다른 사이트 
   assert.equal(page.xfo, 'ALLOWALL');
   assert.equal(JSON.parse(g.ctx.doGet({ parameter: { api: 'latest' } }).text).title, '학급 앱');
 });
+
+test('Apps Script 가 올릴 때 막는 글이 없다 (BigInt 글자 0n 등)', () => {
+  for (const f of ['Push.js', 'Code.js']) {
+    const code = read(f).replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(code, /\b\d+n\b/, f + ' 에 BigInt 글자가 있다');
+    assert.doesNotMatch(code, /\*\*|\?\.|\?\?/, f + ' 에 새 문법(**, ?., ??)이 있다');
+  }
+});
