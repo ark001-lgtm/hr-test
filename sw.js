@@ -1,7 +1,7 @@
 // 서비스 워커 : 알림을 받아 띄우고, 껍데기 파일을 기억해 둔다 (인터넷이 잠깐 끊겨도 껍데기는 뜨게).
 importScripts('config.js');
 
-var CACHE = 'hr-test-v1';
+var CACHE = 'hr-test-v2';
 var FILES = ['./', 'index.html', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/badge-72.png'];
 
 self.addEventListener('install', function (e) {
