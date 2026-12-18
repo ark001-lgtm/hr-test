@@ -8,7 +8,7 @@
   var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var isAndroid = /Android/.test(ua);
   var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
-  var reg = null, vapid = null, installEvt = null;
+  var reg = null, vapid = null, installEvt = null, vapidFailed = false;
 
   $('app').src = EXEC;
 
@@ -45,6 +45,7 @@
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
       return say(isIOS ? '알림을 받으려면 iOS 16.4 이상이 필요합니다 (설정 → 일반 → 소프트웨어 업데이트).' : '이 브라우저는 알림을 받을 수 없습니다. 크롬으로 열어 주세요.');
     }
+    if (vapidFailed) return say('구글 서버에 닿지 못했습니다. 인터넷을 확인하고 새로 고쳐 주세요.');
     if (!reg || !vapid) return say('준비하는 중…');
     if (Notification.permission === 'denied') {
       return say('알림이 꺼져 있습니다. ' + (isIOS ? '설정 → 알림 → 학급 시험' : '주소창 왼쪽 자물쇠(또는 앱 정보) → 알림') + '에서 허용해 주세요.');
@@ -88,6 +89,6 @@
     navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function (r) { reg = r; refresh(); })
       .catch(function (e) { say('준비하지 못했습니다 : ' + e.message); });
     fetch(EXEC + '?api=vapid').then(function (r) { return r.json(); }).then(function (j) { vapid = j.key; refresh(); })
-      .catch(function () { say('구글 서버에 닿지 못했습니다. 인터넷을 확인하고 새로 고쳐 주세요.'); });
+      .catch(function () { vapidFailed = true; refresh(); });
   }
 })();
