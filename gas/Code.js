@@ -118,7 +118,8 @@ function ack_(req) {
     const list = devices_();
     const d = list.filter(function (x) { return x.endpoint === endpoint; })[0];
     if (!d) return { ok: false };
-    d.last = { at: Date.now(), shown: req.shown === true, visible: Math.max(0, Math.min(99, Number(req.visible) || 0)), perm: str_(req.perm, 10), err: str_(req.err, 120) };
+    const ms = function (v) { const n = Math.round(Number(v)); return isFinite(n) && n >= 0 && n < 3600000 ? n : null; };
+    d.last = { at: Date.now(), shown: req.shown === true, visible: Math.max(0, Math.min(99, Number(req.visible) || 0)), perm: str_(req.perm, 10), err: str_(req.err, 120), arriveMs: ms(req.arriveMs), shownMs: ms(req.shownMs) };
     props_().setProperty('devices', JSON.stringify(list));
     return { ok: true };
   } finally {
@@ -150,18 +151,20 @@ function sendTest(text, waitSec) {
   if (cache.get('sending')) return { ok: false, error: '조금 전에 보냈습니다. 20초 뒤에 다시 눌러 주세요.' };
   cache.put('sending', '1', 20);
 
-  props_().setProperty('msg', JSON.stringify({ title: '학급 앱 (시험)', body: body, at: Date.now() }));
   const wait = Math.max(0, Math.min(15, Number(waitSec) || 0));
   if (wait) Utilities.sleep(wait * 1000);
 
   const devices = devices_();
   if (!devices.length) return { ok: false, error: '알림 받기를 누른 기기가 아직 없습니다.' };
+  const t0 = Date.now();
+  // 보내는 때 : 기기가 "보낸 뒤 몇 초 만에 받았는지" 잴 때 쓴다 (기다린 시간은 빼고)
+  props_().setProperty('msg', JSON.stringify({ title: '학급 앱 (시험)', body: body, at: t0 }));
   const k = keys_();
-  const now = Math.floor(Date.now() / 1000);
+  const now = Math.floor(t0 / 1000);
   const auth = {};
   const requests = devices.map(function (d) {
     const origin = /^https:\/\/[^\/]+/.exec(d.endpoint)[0];
-    if (!auth[origin]) auth[origin] = pushVapidAuth_(d.endpoint, k, now, SHELL_URL);
+    if (!auth[origin]) auth[origin] = vapidCached_(d.endpoint, k, now);
     return {
       url: d.endpoint,
       method: 'post',
@@ -186,7 +189,19 @@ function sendTest(text, waitSec) {
       lock.releaseLock();
     }
   }
-  return { ok: true, results: results };
+  return { ok: true, results: results, ms: Date.now() - t0 };
+}
+
+/** VAPID 서명은 12시간 쓸 수 있으므로 알림 서비스마다 6시간 기억해 둔다 (보낼 때마다 서명하지 않게) */
+function vapidCached_(endpoint, k, nowSec) {
+  const origin = /^https:\/\/[^\/]+/.exec(endpoint)[0];
+  const cache = CacheService.getScriptCache();
+  const key = 'vapid:' + k.pub.slice(0, 16) + ':' + origin;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const v = pushVapidAuth_(endpoint, k, nowSec, SHELL_URL);
+  cache.put(key, v, 6 * 3600 - 60);
+  return v;
 }
 
 /** 시험 기기 목록 비우기 */

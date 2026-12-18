@@ -77,7 +77,8 @@
   function lastText(l) {
     if (!l) return '<span class="sub">└ 아직 받았다는 기록이 없습니다 (이 기능 이후 받은 알림부터 보입니다)</span>';
     var t = '└ ' + when(l.at) + ' 도착 · ';
-    if (l.shown) return '<span class="ok">' + t + '띄움 ✓</span> <span class="sub">(화면에 안 보였다면 그 기기의 알림 설정 · 방해 금지)</span>';
+    var sec = l.shownMs != null ? ' <span class="sub">보낸 뒤 ' + (l.arriveMs / 1000).toFixed(1) + '초에 도착, ' + (l.shownMs / 1000).toFixed(1) + '초에 화면</span>' : '';
+    if (l.shown) return '<span class="ok">' + t + '띄움 ✓</span>' + sec;
     return '<span class="bad">' + t + '띄우지 못함' + (l.err ? ' (' + esc(l.err) + ')' : '') + '</span>';
   }
 
@@ -90,7 +91,7 @@
       $('result').innerHTML = r.results.map(function (x) {
         return '<div class="' + (x.ok ? 'ok' : 'bad') + '">' + (x.ok ? '✓ ' : '✗ ') + esc(x.label) + ' (' + esc(x.kind) + ') : ' +
           (x.ok ? '보냈습니다' : '실패 ' + x.code + (x.text ? ' — ' + esc(x.text) : '')) + '</div>';
-      }).join('');
+      }).join('') + (r.ms != null ? '<div class="sub">구글 서버가 보내는 데 ' + (r.ms / 1000).toFixed(1) + '초. 잠시 뒤 ① 에 기기마다 받은 시간이 나옵니다.</div>' : '');
       loadDevices();
       setTimeout(loadLog, 4000); setTimeout(loadLog, 12000);
       setTimeout(loadDevices, 8000); setTimeout(loadDevices, 20000);   // 기기들이 받았다고 알려 오면 보인다

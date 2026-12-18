@@ -156,6 +156,13 @@ test('받았다는 알림(ack) : 등록된 기기만, 화면에 보였는지 적
   assert.equal(st.devices[0].last.perm, 'granted');
   assert.equal(st.devices[1].last.shown, false, 'true 가 아니면 false');
   assert.equal(st.devices[1].last.visible, 0);
+  assert.equal(post({ action: 'ack', endpoint: a.endpoint, shown: true, arriveMs: 1830.4, shownMs: 3120 }).ok, true);
+  const st2 = JSON.parse(JSON.stringify(g.ctx.status()));
+  assert.equal(st2.devices[0].last.arriveMs, 1830);
+  assert.equal(st2.devices[0].last.shownMs, 3120);
+  assert.equal(st2.devices[1].last.arriveMs, null, '시간이 없으면 null');
+  assert.equal(post({ action: 'ack', endpoint: a.endpoint, shown: true, arriveMs: -5, shownMs: 'x' }).ok, true);
+  assert.equal(JSON.parse(JSON.stringify(g.ctx.status())).devices[0].last.arriveMs, null, '이상한 값은 버림');
   assert.ok(st.devices[0].last.at > 0);
   assert.ok(!('endpoint' in st.devices[0]));
 });
@@ -171,6 +178,7 @@ test('보내기 : 서비스마다 맞는 VAPID, 사라진 기기는 지운다, 2
   post({ action: 'subscribe', sub: gone, label: '지운 앱' });
 
   const r = JSON.parse(JSON.stringify(g.ctx.sendTest('새 가정통신문 : 겨울방학 안내', 10)));
+  assert.ok(typeof r.ms === 'number' && r.ms >= 0, '서버가 보내는 데 걸린 시간');
   assert.equal(r.ok, true);
   assert.deepEqual(r.results.map((x) => x.ok), [true, true, false]);
   assert.equal(r.results[2].code, 410);
