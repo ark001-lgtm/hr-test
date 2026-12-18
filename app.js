@@ -1,5 +1,6 @@
-// 앱 껍데기 : 구글 Apps Script 화면을 안에 띄우고, 홈 화면 설치와 알림 받기를 맡는다.
-// 학생 정보는 여기를 지나가지 않는다 (안의 화면은 폰과 구글이 바로 주고받는다).
+// 앱 화면 : 홈 화면 설치 · 알림 받기, 그리고 시험 화면. 자료는 구글 Apps Script 와 바로 주고받는다.
+// Apps Script 화면을 iframe 으로 띄우지 않는다 : 구글 계정 여러 개로 로그인한 기기에서 "파일을 열 수 없습니다"가 나서.
+// fetch 는 구글 로그인 쿠키를 보내지 않으므로 이 문제가 없다. 이 사이트(GitHub)에는 자료가 남지 않는다.
 (function () {
   'use strict';
   var EXEC = self.HR_EXEC;
@@ -9,8 +10,6 @@
   var isAndroid = /Android/.test(ua);
   var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   var reg = null, vapid = null, installEvt = null, vapidFailed = false;
-
-  $('app').src = EXEC;
 
   function say(text, pushBtn) {
     $('msg').textContent = text;
@@ -32,11 +31,48 @@
     return kind + (standalone ? ' · 홈 화면 앱' : ' · 브라우저');
   }
 
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function when(ms) { var d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
+
+  // Apps Script 에 보내기 (본문은 JSON 글. text/plain 이라 미리 묻는 요청 없이 간다)
+  function post(body) {
+    return fetch(EXEC, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+  }
+
   function postSub(sub) {
-    return fetch(EXEC, { method: 'POST', body: JSON.stringify({ action: 'subscribe', sub: sub.toJSON(), label: label() }) })
-      .then(function (r) { return r.json(); })
+    return post({ action: 'subscribe', sub: sub.toJSON(), label: label() })
       .then(function (j) { if (!j.ok) throw new Error(j.error || '등록하지 못했습니다'); return j; });
   }
+
+  // ① 알림 받을 기기
+  function loadDevices() {
+    return fetch(EXEC + '?api=status&t=' + Date.now()).then(function (r) { return r.json(); }).then(function (s) {
+      var list = s.devices || [];
+      $('devices').innerHTML = list.length
+        ? list.map(function (d) { return '<li>' + esc(d.label) + ' <span class="sub">(' + esc(d.kind) + ', ' + when(d.at) + ')</span></li>'; }).join('')
+        : '<li class="sub">아직 없습니다.</li>';
+    }).catch(function () { $('devices').innerHTML = '<li class="bad">불러오지 못했습니다.</li>'; });
+  }
+
+  // ② 알림 보내기
+  function send(wait) {
+    $('now').disabled = $('later').disabled = true;
+    $('result').innerHTML = '<span class="sub">' + (wait ? '10초 뒤에 보냅니다. 휴대폰 화면을 꺼 두세요…' : '보내는 중…') + '</span>';
+    post({ action: 'send', text: $('text').value, wait: wait }).then(function (r) {
+      if (!r.ok) { $('result').innerHTML = '<span class="bad">' + esc(r.error) + '</span>'; return; }
+      $('result').innerHTML = r.results.map(function (x) {
+        return '<div class="' + (x.ok ? 'ok' : 'bad') + '">' + (x.ok ? '✓ ' : '✗ ') + esc(x.label) + ' (' + esc(x.kind) + ') : ' +
+          (x.ok ? '보냈습니다' : '실패 ' + x.code + (x.text ? ' — ' + esc(x.text) : '')) + '</div>';
+      }).join('');
+      loadDevices();
+    }).catch(function () {
+      $('result').innerHTML = '<span class="bad">구글 서버에 닿지 못했습니다.</span>';
+    }).then(function () { $('now').disabled = $('later').disabled = false; });
+  }
+
+  $('now').onclick = function () { send(0); };
+  $('later').onclick = function () { send(10); };
+  $('clear').onclick = function () { post({ action: 'clear' }).then(loadDevices); };
 
   function refresh() {
     if (isIOS && !standalone) {
@@ -69,7 +105,8 @@
       say('등록하는 중…');
       return postSub(sub);
     }).then(function () {
-      say('🔔 알림 받기 완료! 아래 화면에서 [지금 보내기]를 눌러 시험해 보세요.', '다시 등록');
+      say('🔔 알림 받기 완료! 아래 [지금 보내기]를 눌러 시험해 보세요.', '다시 등록');
+      loadDevices();
     }).catch(function (e) {
       if (Notification.permission === 'denied') return refresh();
       say('알림을 켜지 못했습니다 : ' + (e && e.message ? e.message : e), '🔔 다시 시도');
@@ -85,6 +122,8 @@
   };
 
   refresh();
+  loadDevices();
+  setInterval(function () { if (!document.hidden) loadDevices(); }, 15000);
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function (r) { reg = r; refresh(); })
       .catch(function (e) { say('준비하지 못했습니다 : ' + e.message); });

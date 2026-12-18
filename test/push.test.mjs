@@ -172,16 +172,22 @@ test('보내기 : 서비스마다 맞는 VAPID, 사라진 기기는 지운다, 2
   assert.equal(g.ctx.sendTest('또', 0).ok, false, '20초 안에 다시 보내기는 막는다');
 });
 
-test('doGet : 열쇠는 한 번 만들어 그대로, 화면은 다른 사이트 안에 뜰 수 있게', () => {
+test('doGet · doPost : 열쇠는 한 번 만들어 그대로, 모두 JSON', () => {
   const g = gas();
   const k1 = JSON.parse(g.ctx.doGet({ parameter: { api: 'vapid' } }).text).key;
   const k2 = JSON.parse(g.ctx.doGet({ parameter: { api: 'vapid' } }).text).key;
   assert.equal(k1, k2);
   assert.equal(Buffer.from(k1, 'base64url').length, 65);
   assert.equal(g.ctx.setup(), k1);
-  const page = g.ctx.doGet({ parameter: {} });
-  assert.equal(page.file, 'Index');
-  assert.equal(page.xfo, 'ALLOWALL');
+  assert.equal(JSON.parse(g.ctx.doGet({ parameter: {} }).text).ok, true);
+  assert.deepEqual(JSON.parse(g.ctx.doGet({ parameter: { api: 'status' } }).text).devices, []);
+  const post = (o) => JSON.parse(g.ctx.doPost({ postData: { contents: JSON.stringify(o) } }).text);
+  assert.equal(post({ action: 'send', text: 'x' }).error, '알림 받기를 누른 기기가 아직 없습니다.');
+  post({ action: 'subscribe', sub: fakeSubscription(), label: '폰' });
+  assert.equal(JSON.parse(g.ctx.doGet({ parameter: { api: 'status' } }).text).devices.length, 1);
+  assert.deepEqual(post({ action: 'clear' }), { ok: true });
+  assert.equal(JSON.parse(g.ctx.doGet({ parameter: { api: 'status' } }).text).devices.length, 0);
+  assert.doesNotMatch(read('Code.js'), /HtmlService\./, 'Apps Script 화면을 쓰지 않는다');
   assert.equal(JSON.parse(g.ctx.doGet({ parameter: { api: 'latest' } }).text).title, '학급 앱');
 });
 

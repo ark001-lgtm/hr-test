@@ -1,7 +1,8 @@
 /**
  * 학급 앱 시험판 — 홈 화면 설치와 휴대폰 알림(웹 푸시)이 되는지 보는 시험용 Apps Script.
  *  · 학생 · 학부모 정보는 다루지 않는다. 시험 기기 목록과 시험 알림 글만 스크립트 속성에 둔다.
- *  · 앱 껍데기(https://ark001-lgtm.github.io/hr-test/)가 이 웹앱을 안에 띄우고, 알림 받기를 여기에 등록한다.
+ *  · 화면은 https://ark001-lgtm.github.io/hr-test/ 에 있고, 여기는 자료만 주고받는다 (JSON).
+ *    Apps Script 화면(HtmlService)을 iframe 으로 띄우면 구글 계정 여러 개로 로그인한 기기에서 열리지 않아서.
  *  · 알림을 보낼 때 VAPID 서명은 Push.js 가 한다. 열쇠는 처음 쓸 때 여기서 만들어 스크립트 속성에만 둔다.
  */
 
@@ -68,10 +69,8 @@ function doGet(e) {
     const m = message_();
     return json_({ title: m.title, body: m.body, at: m.at });
   }
-  return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle(APP_TITLE)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  if (api === 'status') return json_(status());
+  return json_({ ok: true, app: APP_TITLE, note: '학급 앱 시험판이 자료를 주고받는 주소입니다. 화면은 ' + SHELL_URL });
 }
 
 /** 앱 껍데기가 보내는 요청 (본문은 JSON 글) */
@@ -79,6 +78,8 @@ function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: '요청을 읽지 못했습니다' }); }
   if (req && req.action === 'subscribe') return json_(saveDevice_(req.sub, req.label));
+  if (req && req.action === 'send') return json_(sendTest(req.text, req.wait));
+  if (req && req.action === 'clear') return json_(clearDevices());
   return json_({ ok: false, error: '모르는 요청입니다' });
 }
 
@@ -104,7 +105,7 @@ function saveDevice_(sub, label) {
   }
 }
 
-/** 화면 : 등록된 기기와 마지막 알림 */
+/** 등록된 기기와 마지막 알림 (푸시 주소는 내보내지 않는다) */
 function status() {
   return {
     devices: devices_().map(function (d) { return { label: d.label, at: d.at, kind: kindOf_(d.endpoint) }; }),
@@ -120,10 +121,11 @@ function kindOf_(endpoint) {
   return '기타';
 }
 
-/** 화면 : 시험 알림 보내기. waitSec 초 기다렸다가 보낸다 (그 사이 폰 화면을 끄고 기다려 볼 수 있게) */
+/** 시험 알림 보내기. waitSec 초 기다렸다가 보낸다 (그 사이 폰 화면을 끄고 기다려 볼 수 있게) */
 function sendTest(text, waitSec) {
   const body = str_(text, 80) || '시험 알림입니다.';
   const cache = CacheService.getScriptCache();
+  if (!devices_().length) return { ok: false, error: '알림 받기를 누른 기기가 아직 없습니다.' };
   if (cache.get('sending')) return { ok: false, error: '조금 전에 보냈습니다. 20초 뒤에 다시 눌러 주세요.' };
   cache.put('sending', '1', 20);
 
@@ -166,7 +168,7 @@ function sendTest(text, waitSec) {
   return { ok: true, results: results };
 }
 
-/** 화면 : 시험 기기 목록 비우기 */
+/** 시험 기기 목록 비우기 */
 function clearDevices() {
   props_().deleteProperty('devices');
   return { ok: true };
