@@ -67,7 +67,8 @@ function doGet(e) {
   if (api === 'vapid') return json_({ key: keys_().pub });
   if (api === 'latest') {
     const m = message_();
-    return json_({ title: m.title, body: m.body, at: m.at });
+    // now : 서버 시각. 기기 시계가 틀려도(선생님 PC 는 53초 늦었다, 12-18) 몇 초 만에 왔는지 잴 수 있게
+    return json_({ title: m.title, body: m.body, at: m.at, now: Date.now() });
   }
   if (api === 'status') return json_(status());
   return json_({ ok: true, app: APP_TITLE, note: '학급 앱 시험판이 자료를 주고받는 주소입니다. 화면은 ' + SHELL_URL });

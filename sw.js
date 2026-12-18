@@ -1,7 +1,7 @@
 // 서비스 워커 : 알림을 받아 띄우고, 껍데기 파일을 기억해 둔다 (인터넷이 잠깐 끊겨도 껍데기는 뜨게).
 importScripts('config.js');
 
-var CACHE = 'hr-test-v12';
+var CACHE = 'hr-test-v13';
 var LOG = 'hr-test-log';   // 이 기기가 알림을 받았는지 남기는 기록 (화면 ①에 보인다)
 var FILES = ['./', 'index.html', 'inapp.js', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/badge-72.png'];
 
@@ -41,10 +41,12 @@ function logEvent(text) {
 
 // 알림 : 푸시에는 글이 없으므로 구글 서버에서 최근 알림 글을 가져와 띄운다
 self.addEventListener('push', function (e) {
-  var tArrive = Date.now(), sentAt = 0;
+  var tArrive = Date.now(), sentAt = 0, skew = 0, tAsk = 0;
   e.waitUntil(logEvent('알림이 이 기기에 도착함').then(function () {
+    tAsk = Date.now();
     return fetch(self.HR_EXEC + '?api=latest&t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { return r.json(); })
+      .then(function (m) { if (m && m.now) skew = Number(m.now) - (tAsk + Date.now()) / 2; return m; })
       .catch(function () { return {}; });
   }).then(function (m) {
     sentAt = Number(m.at) || 0;
@@ -57,7 +59,8 @@ self.addEventListener('push', function (e) {
       renotify: true,
       data: { url: './' },
     }).then(function () { return Date.now(); }).then(function (tShown) {
-      var t = sentAt ? { arriveMs: tArrive - sentAt, shownMs: tShown - sentAt } : {};
+      // 기기 시각 + skew(서버와의 차이) = 서버 시각. 보낸 때(서버 시각)부터 몇 초 걸렸는지
+      var t = sentAt ? { arriveMs: Math.max(0, tArrive + skew - sentAt), shownMs: Math.max(0, tShown + skew - sentAt) } : {};
       return report(true, '', t);
     }, function (err) { return report(false, (err && err.message) || String(err), {}); })
       .then(function (r) {
