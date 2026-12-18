@@ -35,6 +35,7 @@ test('서비스 워커가 기억해 두는 파일이 모두 있다', () => {
   const files = JSON.parse(/var FILES = (\[[^\]]+\])/.exec(sw)[1].replace(/'/g, '"'));
   for (const f of files) if (f !== './') assert.ok(fs.existsSync(new URL(f, root)), f);
   new vm.Script(sw); new vm.Script(read('app.js').toString());
+  assert.match(sw, /cache: 'no-cache'/, '옛 파일이 섞이지 않게 늘 새것인지 묻는다');
 });
 
 test('config.js : Apps Script 웹앱 주소', () => {

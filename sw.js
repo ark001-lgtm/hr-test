@@ -1,7 +1,7 @@
 // 서비스 워커 : 알림을 받아 띄우고, 껍데기 파일을 기억해 둔다 (인터넷이 잠깐 끊겨도 껍데기는 뜨게).
 importScripts('config.js');
 
-var CACHE = 'hr-test-v4';
+var CACHE = 'hr-test-v5';
 var FILES = ['./', 'index.html', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/badge-72.png'];
 
 self.addEventListener('install', function (e) {
@@ -14,11 +14,13 @@ self.addEventListener('activate', function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 
-// 껍데기 파일은 새것을 먼저, 안 되면 기억해 둔 것
+// 화면 파일은 새것을 먼저, 안 되면 기억해 둔 것.
+// no-cache : 브라우저가 따로 기억해 둔 옛 파일(GitHub Pages 는 10분)을 그냥 쓰지 말고 바뀌었는지 묻게 한다.
+//            안 그러면 새 index.html 에 옛 app.js 가 섞여 화면이 멈춘다 (2026-12-18 크롬에서 겪음).
 self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  e.respondWith(fetch(e.request).then(function (res) {
+  e.respondWith(fetch(e.request.url, { cache: 'no-cache' }).then(function (res) {
     var copy = res.clone();
     caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
     return res;
