@@ -80,6 +80,7 @@ function doPost(e) {
   if (req && req.action === 'subscribe') return json_(saveDevice_(req.sub, req.label));
   if (req && req.action === 'send') return json_(sendTest(req.text, req.wait));
   if (req && req.action === 'clear') return json_(clearDevices());
+  if (req && req.action === 'ack') return json_(ack_(req));
   return json_({ ok: false, error: '모르는 요청입니다' });
 }
 
@@ -105,10 +106,30 @@ function saveDevice_(sub, label) {
   }
 }
 
+/** 기기가 알림을 받았다고 알려 옴 (서비스 워커가 보냄). 등록된 기기만 적는다.
+ *  shown : 띄우기 함수가 성공했는지, visible : 띄운 뒤 알림 목록에 남아 있는 수
+ *  (0 이면 기기가 화면에 안 보여 준 것 : 윈도우 · 안드로이드 알림 설정, 방해 금지 등. 2026-12-18 PC 에서 겪음) */
+function ack_(req) {
+  const endpoint = str_(req.endpoint, 1000);
+  if (!endpoint) return { ok: false };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const list = devices_();
+    const d = list.filter(function (x) { return x.endpoint === endpoint; })[0];
+    if (!d) return { ok: false };
+    d.last = { at: Date.now(), shown: req.shown === true, visible: Math.max(0, Math.min(99, Number(req.visible) || 0)), perm: str_(req.perm, 10), err: str_(req.err, 120) };
+    props_().setProperty('devices', JSON.stringify(list));
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /** 등록된 기기와 마지막 알림 (푸시 주소는 내보내지 않는다) */
 function status() {
   return {
-    devices: devices_().map(function (d) { return { label: d.label, at: d.at, kind: kindOf_(d.endpoint) }; }),
+    devices: devices_().map(function (d) { return { label: d.label, at: d.at, kind: kindOf_(d.endpoint), last: d.last || null }; }),
     msg: message_(),
   };
 }

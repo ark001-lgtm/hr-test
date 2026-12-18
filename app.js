@@ -50,7 +50,7 @@
     return fetch(EXEC + '?api=status&t=' + Date.now()).then(function (r) { return r.json(); }).then(function (s) {
       var list = s.devices || [];
       $('devices').innerHTML = list.length
-        ? list.map(function (d) { return '<li>' + esc(d.label) + ' <span class="sub">(' + esc(d.kind) + ', ' + when(d.at) + ')</span></li>'; }).join('')
+        ? list.map(function (d) { return '<li>' + esc(d.label) + ' <span class="sub">(' + esc(d.kind) + ', 등록 ' + when(d.at) + ')</span><br>' + lastText(d.last) + '</li>'; }).join('')
         : '<li class="sub">아직 없습니다.</li>';
     }).catch(function () { $('devices').innerHTML = '<li class="bad">불러오지 못했습니다.</li>'; });
   }
@@ -73,6 +73,15 @@
         function (e) { $('localmsg').textContent = '띄우지 못했습니다 : ' + e.message; });
   };
 
+  // 그 기기가 마지막으로 받은 알림 (기기의 서비스 워커가 알려 온 것)
+  function lastText(l) {
+    if (!l) return '<span class="sub">└ 아직 받았다는 기록이 없습니다 (이 기능 이후 받은 알림부터 보입니다)</span>';
+    var t = '└ ' + when(l.at) + ' 도착 · ';
+    if (l.shown && l.visible) return '<span class="ok">' + t + '화면에 띄움 ✓</span>';
+    if (l.shown) return '<span class="bad">' + t + '띄웠지만 기기가 안 보여 줌 → 그 기기의 알림 설정 · 방해 금지 · 절전을 확인</span>';
+    return '<span class="bad">' + t + '띄우지 못함' + (l.err ? ' (' + esc(l.err) + ')' : '') + '</span>';
+  }
+
   // ② 알림 보내기
   function send(wait) {
     $('now').disabled = $('later').disabled = true;
@@ -85,6 +94,7 @@
       }).join('');
       loadDevices();
       setTimeout(loadLog, 4000); setTimeout(loadLog, 12000);
+      setTimeout(loadDevices, 8000); setTimeout(loadDevices, 20000);   // 기기들이 받았다고 알려 오면 보인다
     }).catch(function () {
       $('result').innerHTML = '<span class="bad">구글 서버에 닿지 못했습니다.</span>';
     }).then(function () { $('now').disabled = $('later').disabled = false; });
@@ -95,6 +105,7 @@
   $('clear').onclick = function () { post({ action: 'clear' }).then(loadDevices); };
 
   function refresh() {
+    if (self.HR_INAPP) return say('위 노란 안내대로 ' + (isIOS ? '사파리' : '크롬') + '에서 열어 주세요.');
     if (isIOS && !standalone) {
       return say('아이폰 · 아이패드 : 사파리의 [공유](네모에 위 화살표) → [홈 화면에 추가] → 홈 화면의 "학급 시험" 아이콘으로 다시 여세요. 알림은 거기서 켤 수 있습니다.');
     }

@@ -40,9 +40,15 @@
   .ok { color: var(--main); }
   .bad { color: var(--bad); }
   #result { min-height: 24px; margin-top: 10px; line-height: 1.5; }
+  #inapp { background: #fff4d6; border-bottom: 1px solid #ecd08a; padding: 12px 14px; padding-top: calc(12px + env(safe-area-inset-top)); font-size: 15px; line-height: 1.5; }
+  #inapp[hidden] { display: none; }
+  #inapp .row { margin-top: 8px; }
+  #inapp p { margin: 8px 0 0; }
+  #inapp input { margin-top: 6px; font-size: 14px; }
 </style>
 </head>
 <body>
+<div id="inapp" role="alert" hidden></div>
 <div id="bar" role="status">
   <div id="msg">준비하는 중…</div>
   <button id="install" type="button" class="light" hidden>앱 설치</button>
@@ -77,6 +83,7 @@
 
   <div class="row"><button id="clear" type="button" class="light">시험 기기 목록 비우기</button></div>
 </main>
+<script src="inapp.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
 </body>

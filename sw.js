@@ -1,9 +1,9 @@
 // 서비스 워커 : 알림을 받아 띄우고, 껍데기 파일을 기억해 둔다 (인터넷이 잠깐 끊겨도 껍데기는 뜨게).
 importScripts('config.js');
 
-var CACHE = 'hr-test-v8';
+var CACHE = 'hr-test-v10';
 var LOG = 'hr-test-log';   // 이 기기가 알림을 받았는지 남기는 기록 (화면 ①에 보인다)
-var FILES = ['./', 'index.html', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/badge-72.png'];
+var FILES = ['./', 'index.html', 'inapp.js', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/badge-72.png'];
 
 self.addEventListener('install', function (e) {
   // cache: 'reload' : 브라우저에 남은 옛 파일이 아니라 서버의 새 파일을 담는다
@@ -54,9 +54,23 @@ self.addEventListener('push', function (e) {
       tag: 'hr-test',
       renotify: true,
       data: { url: './' },
-    }).then(function () { return logEvent('화면에 띄움 : ' + body); }, function (err) { return logEvent('띄우지 못함 : ' + (err && err.message)); });
+    }).then(function () { return report(true, ''); }, function (err) { return report(false, (err && err.message) || String(err)); })
+      .then(function (r) { return logEvent((r.shown ? (r.visible ? '화면에 띄움 : ' : '띄웠지만 기기가 안 보여 줌 (알림 설정 확인) : ') : '띄우지 못함 : ' + r.err + ' : ') + body); });
   }));
 });
+
+/** 받았다고 구글 서버에 알린다 : PC 의 시험 화면에서 이 기기에 알림이 왔는지 볼 수 있게 */
+function report(shown, err) {
+  return self.registration.getNotifications({ tag: 'hr-test' }).catch(function () { return []; }).then(function (list) {
+    var r = { shown: shown, visible: list.length, err: err };
+    return self.registration.pushManager.getSubscription().then(function (sub) {
+      if (!sub) return r;
+      var perm = (self.Notification && self.Notification.permission) || '';
+      return fetch(self.HR_EXEC, { method: 'POST', body: JSON.stringify({ action: 'ack', endpoint: sub.endpoint, shown: shown, visible: list.length, perm: perm, err: err }) })
+        .then(function () { return r; }, function () { return r; });
+    }).catch(function () { return r; });
+  });
+}
 
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();

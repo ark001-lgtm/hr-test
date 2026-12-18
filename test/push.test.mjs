@@ -140,6 +140,26 @@ test('알림 받기 등록 : 맞는 것만, 같은 기기는 한 줄', () => {
   assert.ok(!('endpoint' in st.devices[0]), '화면에는 푸시 주소를 보내지 않는다');
 });
 
+test('받았다는 알림(ack) : 등록된 기기만, 화면에 보였는지 적는다', () => {
+  const g = gas();
+  const post = (o) => JSON.parse(g.ctx.doPost({ postData: { contents: JSON.stringify(o) } }).text);
+  const a = fakeSubscription(), b = fakeSubscription();
+  post({ action: 'subscribe', sub: a, label: 'Android 폰' });
+  post({ action: 'subscribe', sub: b, label: 'PC' });
+  assert.equal(post({ action: 'ack', endpoint: 'https://fcm.googleapis.com/fcm/send/없는기기', shown: true, visible: 1 }).ok, false);
+  assert.equal(post({ action: 'ack' }).ok, false);
+  assert.equal(post({ action: 'ack', endpoint: a.endpoint, shown: true, visible: 0, perm: 'granted', err: '' }).ok, true);
+  assert.equal(post({ action: 'ack', endpoint: b.endpoint, shown: 'yes', visible: 'x' }).ok, true);
+  const st = JSON.parse(JSON.stringify(g.ctx.status()));
+  assert.equal(st.devices[0].last.shown, true);
+  assert.equal(st.devices[0].last.visible, 0, '띄웠지만 기기가 안 보여 줌');
+  assert.equal(st.devices[0].last.perm, 'granted');
+  assert.equal(st.devices[1].last.shown, false, 'true 가 아니면 false');
+  assert.equal(st.devices[1].last.visible, 0);
+  assert.ok(st.devices[0].last.at > 0);
+  assert.ok(!('endpoint' in st.devices[0]));
+});
+
 test('보내기 : 서비스마다 맞는 VAPID, 사라진 기기는 지운다, 20초 안에 두 번은 막는다', () => {
   const g = gas((url) => (url.includes('gone') ? 410 : 201));
   const post = (o) => JSON.parse(g.ctx.doPost({ postData: { contents: JSON.stringify(o) } }).text);
