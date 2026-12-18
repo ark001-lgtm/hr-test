@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>학급 앱 시험판</title>
+<meta name="description" content="학급 앱 홈 화면 설치 · 알림 시험">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="theme-color" content="#1f6f5c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="학급 시험">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #fff; }
+  body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; color: #1d2a27; }
+  #bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top)); background: #eef5f2; border-bottom: 1px solid #d9e2df; min-height: 52px; }
+  #msg { flex: 1; font-size: 14px; line-height: 1.4; }
+  #bar button { flex: none; font: inherit; font-size: 15px; font-weight: 700; border: 0; border-radius: 10px; padding: 10px 14px; background: #1f6f5c; color: #fff; cursor: pointer; }
+  #bar button.light { background: #fff; color: #1f6f5c; border: 1px solid #1f6f5c; }
+  #bar button[hidden] { display: none; }
+  #app { flex: 1; width: 100%; border: 0; display: block; }
+</style>
+</head>
+<body>
+<div id="bar" role="status">
+  <div id="msg">준비하는 중…</div>
+  <button id="install" type="button" class="light" hidden>앱 설치</button>
+  <button id="push" type="button" hidden>🔔 알림 받기</button>
+</div>
+<iframe id="app" title="학급 앱 시험판 화면"></iframe>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
