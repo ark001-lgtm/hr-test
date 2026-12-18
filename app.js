@@ -77,8 +77,7 @@
   function lastText(l) {
     if (!l) return '<span class="sub">└ 아직 받았다는 기록이 없습니다 (이 기능 이후 받은 알림부터 보입니다)</span>';
     var t = '└ ' + when(l.at) + ' 도착 · ';
-    if (l.shown && l.visible) return '<span class="ok">' + t + '화면에 띄움 ✓</span>';
-    if (l.shown) return '<span class="bad">' + t + '띄웠지만 기기가 안 보여 줌 → 그 기기의 알림 설정 · 방해 금지 · 절전을 확인</span>';
+    if (l.shown) return '<span class="ok">' + t + '띄움 ✓</span> <span class="sub">(화면에 안 보였다면 그 기기의 알림 설정 · 방해 금지)</span>';
     return '<span class="bad">' + t + '띄우지 못함' + (l.err ? ' (' + esc(l.err) + ')' : '') + '</span>';
   }
 
