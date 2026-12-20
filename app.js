@@ -108,9 +108,13 @@
 
   // ② 받을 사람 : 모두에게 / 골라서
   function picking() { return $('toPick').checked; }
+  var pickSig = '';   // 목록이 그대로면 다시 그리지 않는다 (고르는 중에 칸이 바뀌지 않게)
   function drawPick() {
     $('pickBox').hidden = !picking();
     if (!picking()) return;
+    var sig = devices.map(function (d) { return d.id + '|' + d.name + '|' + d.label; }).join('/');
+    if (sig === pickSig && $('pickList').childNodes.length) return;
+    pickSig = sig;
     var was = {};
     Array.prototype.forEach.call(document.querySelectorAll('#pickList input:checked'), function (c) { was[c.value] = true; });
     $('pickList').innerHTML = devices.length
