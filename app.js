@@ -11,6 +11,9 @@
   var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   var reg = null, vapid = null, installEvt = null, vapidFailed = false;
   var installed = false;   // 안드로이드 : 이 기기에 앱으로 설치되어 있는지 (크롬 탭에서 열었어도 알 수 있다)
+  var healed = false;      // 앱을 열 때 한 번 : 서버에 이 기기 등록을 다시 알린다
+  var devices = [];        // 서버에 등록된 기기 (마지막으로 불러온 것)
+  var watch = null;        // 방금 보낸 알림 : { mid, ids, until }
 
   function say(text, pushBtn) {
     $('msg').textContent = text;
@@ -32,8 +35,10 @@
     return kind + (standalone ? ' · 홈 화면 앱' : ' · 브라우저');
   }
 
+  function myName() { try { return localStorage.getItem('hr-test:name') || ''; } catch (e) { return ''; } }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function when(ms) { var d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function who(d) { return d.name ? '<b>' + esc(d.name) + '</b> <span class="sub">' + esc(d.label) + '</span>' : esc(d.label); }
 
   // Apps Script 에 보내기 (본문은 JSON 글. text/plain 이라 미리 묻는 요청 없이 간다)
   function post(body) {
@@ -41,19 +46,47 @@
   }
 
   function postSub(sub) {
-    return post({ action: 'subscribe', sub: sub.toJSON(), label: label() })
+    return post({ action: 'subscribe', sub: sub.toJSON(), label: label(), name: myName() })
       .then(function (j) { if (!j.ok) throw new Error(j.error || '등록하지 못했습니다'); return j; });
+  }
+
+  // 앱을 열 때마다 : 알림이 허용되어 있으면 서버에 이 기기 등록을 다시 알린다.
+  // 등록이 사라졌거나(알림 서비스가 지움) 서버에서 지워졌어도 저절로 다시 받게 된다.
+  function heal() {
+    if (healed || !reg || !vapid || !('Notification' in window) || Notification.permission !== 'granted') return;
+    healed = true;
+    reg.pushManager.getSubscription().then(function (sub) {
+      return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(vapid) });
+    }).then(postSub).then(function () { loadDevices(); refresh(); }).catch(function () { healed = false; refresh(); });
   }
 
   // ① 알림 받을 기기
   function loadDevices() {
     return fetch(EXEC + '?api=status&t=' + Date.now()).then(function (r) { return r.json(); }).then(function (s) {
-      var list = s.devices || [];
-      $('devices').innerHTML = list.length
-        ? list.map(function (d) { return '<li>' + esc(d.label) + ' <span class="sub">(' + esc(d.kind) + ', 등록 ' + when(d.at) + ')</span><br>' + lastText(d.last) + '</li>'; }).join('')
+      devices = s.devices || [];
+      $('devices').innerHTML = devices.length
+        ? devices.map(function (d) {
+          return '<li>' + who(d) + ' <span class="sub">(' + esc(d.kind) + ', 등록 ' + when(d.at) + ')</span><br>' +
+            (d.last ? '<span class="sub">└ 마지막으로 받아 띄움 ' + when(d.last.at) + '</span>' : '<span class="sub">└ 아직 받은 알림 없음</span>') + '</li>';
+        }).join('')
         : '<li class="sub">아직 없습니다.</li>';
+      drawPick();
+      drawWatch();
     }).catch(function () { $('devices').innerHTML = '<li class="bad">불러오지 못했습니다.</li>'; });
   }
+
+  // ① 이 기기 이름 (선생님이 골라 보낼 때 보이는 이름. 본 앱에서는 학생 로그인 이름이 된다)
+  $('name').value = myName();
+  $('saveName').onclick = function () {
+    var v = $('name').value.trim().slice(0, 20);
+    try { localStorage.setItem('hr-test:name', v); } catch (e) { /* 저장 못 해도 서버에는 보낸다 */ }
+    if (!reg || Notification.permission !== 'granted') { $('namemsg').textContent = '이름을 기억했습니다. [🔔 알림 받기]를 누르면 이 이름으로 등록됩니다.'; return; }
+    reg.pushManager.getSubscription().then(function (sub) {
+      if (!sub) throw new Error('먼저 [🔔 알림 받기]를 눌러 주세요');
+      return postSub(sub);
+    }).then(function () { $('namemsg').textContent = '이름을 바꿨습니다.'; loadDevices(); },
+      function (e) { $('namemsg').textContent = e.message; });
+  };
 
   // ① 아래 : 이 기기가 받은 알림 기록 (서비스 워커가 남긴 것)
   function loadLog() {
@@ -73,30 +106,62 @@
         function (e) { $('localmsg').textContent = '띄우지 못했습니다 : ' + e.message; });
   };
 
-  // 그 기기가 마지막으로 받은 알림 (기기의 서비스 워커가 알려 온 것)
-  function lastText(l) {
-    if (!l) return '<span class="sub">└ 아직 받았다는 기록이 없습니다 (이 기능 이후 받은 알림부터 보입니다)</span>';
-    var t = '└ ' + when(l.at) + ' 도착 · ';
-    var sec = l.shownMs != null ? ' <span class="sub">보낸 뒤 ' + (l.arriveMs / 1000).toFixed(1) + '초에 도착, ' + (l.shownMs / 1000).toFixed(1) + '초에 화면</span>' : '';
-    if (l.shown) return '<span class="ok">' + t + '띄움 ✓</span>' + sec;
-    return '<span class="bad">' + t + '띄우지 못함' + (l.err ? ' (' + esc(l.err) + ')' : '') + '</span>';
+  // ② 받을 사람 : 모두에게 / 골라서
+  function picking() { return $('toPick').checked; }
+  function drawPick() {
+    $('pickBox').hidden = !picking();
+    if (!picking()) return;
+    var was = {};
+    Array.prototype.forEach.call(document.querySelectorAll('#pickList input:checked'), function (c) { was[c.value] = true; });
+    $('pickList').innerHTML = devices.length
+      ? devices.map(function (d) { return '<label class="pick"><input type="checkbox" value="' + esc(d.id) + '"' + (was[d.id] ? ' checked' : '') + '> ' + who(d) + '</label>'; }).join('')
+      : '<p class="sub">등록된 기기가 없습니다.</p>';
+  }
+  $('toAll').onchange = $('toPick').onchange = drawPick;
+
+  // ② 보낸 뒤 : 기기마다 받았는지 (기기가 띄우고 서버에 알려 온 것)
+  function drawWatch() {
+    if (!watch) return;
+    var byId = {};
+    devices.forEach(function (d) { byId[d.id] = d; });
+    var got = 0;
+    var rows = watch.ids.map(function (id) {
+      var d = byId[id];
+      if (!d) return '<div class="bad">✗ ' + esc(watch.names[id] || id) + ' : 등록이 없어졌습니다 (그 기기에서 앱을 열면 다시 등록됩니다)</div>';
+      var ok = (d.got || []).indexOf(watch.mid) >= 0;
+      if (ok) got++;
+      return ok ? '<div class="ok">✓ ' + who(d) + ' : 받음</div>'
+        : '<div class="sub">… ' + who(d) + ' : 아직 (꺼져 있거나 인터넷이 없으면 켜질 때 받습니다. 7일 동안)</div>';
+    });
+    $('watch').innerHTML = '<div><b>받음 ' + got + ' / ' + watch.ids.length + '</b></div>' + rows.join('');
+    if (got === watch.ids.length || Date.now() > watch.until) watch.done = true;
   }
 
-  // ② 알림 보내기
   function send(wait) {
+    var to = 'all';
+    if (picking()) {
+      to = Array.prototype.map.call(document.querySelectorAll('#pickList input:checked'), function (c) { return c.value; });
+      if (!to.length) { $('result').innerHTML = '<span class="bad">받을 기기를 골라 주세요.</span>'; return; }
+    }
     $('now').disabled = $('later').disabled = true;
+    $('watch').innerHTML = '';
     $('result').innerHTML = '<span class="sub">' + (wait ? '10초 뒤에 보냅니다. 휴대폰 화면을 꺼 두세요…' : '보내는 중…') + '</span>';
-    post({ action: 'send', text: $('text').value, wait: wait }).then(function (r) {
+    post({ action: 'send', text: $('text').value, to: to, wait: wait }).then(function (r) {
       if (!r.ok) { $('result').innerHTML = '<span class="bad">' + esc(r.error) + '</span>'; return; }
-      $('result').innerHTML = r.results.map(function (x) {
-        return '<div class="' + (x.ok ? 'ok' : 'bad') + '">' + (x.ok ? '✓ ' : '✗ ') + esc(x.label) + ' (' + esc(x.kind) + ') : ' +
-          (x.ok ? '보냈습니다' : '실패 ' + x.code + (x.text ? ' — ' + esc(x.text) : '')) + '</div>';
-      }).join('') + (r.ms != null ? '<div class="sub">구글 서버가 보내는 데 ' + (r.ms / 1000).toFixed(1) + '초. 잠시 뒤 ① 에 기기마다 받은 시간이 나옵니다.</div>' : '');
-      loadDevices();
-      setTimeout(loadLog, 4000); setTimeout(loadLog, 12000);
-      setTimeout(loadDevices, 8000); setTimeout(loadDevices, 20000);   // 기기들이 받았다고 알려 오면 보인다
+      $('result').innerHTML = '<div><b>보냄 ' + r.sent + '대' + (r.failed ? ' · 못 보냄 ' + r.failed + '대' : '') + '</b></div>' +
+        r.results.filter(function (x) { return !x.ok; }).map(function (x) {
+          return '<div class="bad">✗ ' + who(x) + ' : ' + esc(x.reason) + '</div>';
+        }).join('');
+      var names = {};
+      r.results.forEach(function (x) { names[x.id] = x.name || x.label; });
+      watch = { mid: r.mid, ids: r.results.filter(function (x) { return x.ok; }).map(function (x) { return x.id; }), names: names, until: Date.now() + 90000 };
+      // 90초 동안 5초마다 : 기기들이 받았다고 알려 오면 '받음'으로 바뀐다
+      var tick = setInterval(function () {
+        loadDevices().then(function () { if (!watch || watch.done) clearInterval(tick); });
+        loadLog();
+      }, 5000);
     }).catch(function () {
-      $('result').innerHTML = '<span class="bad">구글 서버에 닿지 못했습니다.</span>';
+      $('result').innerHTML = '<span class="bad">구글 서버에 닿지 못했습니다. 인터넷을 확인하고 다시 보내 주세요.</span>';
     }).then(function () { $('now').disabled = $('later').disabled = false; });
   }
 
@@ -117,6 +182,7 @@
     if (Notification.permission === 'denied') {
       return say('알림이 꺼져 있습니다. ' + (isIOS ? '설정 → 알림 → 학급 시험' : '주소창 왼쪽 자물쇠(또는 앱 정보) → 알림') + '에서 허용해 주세요.');
     }
+    heal();
     reg.pushManager.getSubscription().then(function (sub) {
       if (sub && Notification.permission === 'granted') {
         say('🔔 이 기기는 알림을 받습니다.' + logoHint(), '다시 등록');
@@ -148,6 +214,7 @@
       say('등록하는 중…');
       return postSub(sub);
     }).then(function () {
+      healed = true;
       say('🔔 알림 받기 완료! 아래 [지금 보내기]를 눌러 시험해 보세요.', '다시 등록');
       loadDevices();
     }).catch(function (e) {
@@ -168,7 +235,7 @@
   loadDevices();
   loadLog();
   setInterval(function () { if (!document.hidden) { loadDevices(); loadLog(); } }, 15000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) loadLog(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { loadLog(); healed = false; refresh(); } });
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function (r) { reg = r; refresh(); })
       .catch(function (e) { say('준비하지 못했습니다 : ' + e.message); });
